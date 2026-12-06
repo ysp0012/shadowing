@@ -27,7 +27,10 @@ export function LibraryPage({ library, dir = '' }: { library?: string; dir?: str
     <div className="library">
       <header className="lib-header">
         <h1 onClick={() => go('')}>影子跟读</h1>
-        <button className="btn" onClick={rescan} disabled={scanning}>{scanning ? '扫描中…' : '刷新视频库'}</button>
+        <div className="actions">
+          <button className="btn ghost" onClick={() => go('local')}>打开本地文件</button>
+          <button className="btn" onClick={rescan} disabled={scanning}>{scanning ? '扫描中…' : '刷新视频库'}</button>
+        </div>
       </header>
       {library && (
         <nav className="crumbs">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LibraryPage } from './LibraryPage';
 import { PlayerPage } from './PlayerPage';
+import { LocalPage } from './LocalPage';
 
 /** Hash routes: #/ , #/lib/<name>/<dir...> , #/play/<id> */
 function useHash() {
@@ -16,6 +17,7 @@ function useHash() {
 export function App() {
   const route = useHash();
   const [head, ...rest] = route.split('/');
+  if (head === 'local') return <LocalPage />;
   if (head === 'play' && rest[0]) return <PlayerPage id={rest[0]} />;
   if (head === 'lib' && rest[0]) return <LibraryPage library={rest[0]} dir={rest.slice(1).join('/')} />;
   return <LibraryPage />;
