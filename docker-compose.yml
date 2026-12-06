@@ -1,0 +1,19 @@
+# 飞牛 fnOS：Docker → Compose → 新建项目，粘贴本文件。
+# 把下面 volumes 里冒号左边的路径改成你 NAS 上视频文件夹的真实路径。
+services:
+  shadowing:
+    image: ghcr.io/ysp0012/shadowing:latest
+    # 没有拉取镜像时，也可以在源码目录用 build: . 本地构建
+    container_name: shadowing
+    restart: unless-stopped
+    ports:
+      - "8686:8080"
+    environment:
+      - TZ=Asia/Shanghai
+      - CACHE_LIMIT_GB=50       # mkv 转换缓存的上限
+      - SCAN_INTERVAL_MIN=30    # 每隔多少分钟自动扫描新视频
+    volumes:
+      - ./data:/data                          # 网站自己的数据库和缓存（可写）
+      # 每一行是一个"视频库"，在网站里显示为一个分类；:ro 表示只读，不会改动原文件
+      - /vol1/1000/视频/美剧:/media/美剧:ro
+      - /vol1/1000/视频/演讲:/media/演讲:ro
