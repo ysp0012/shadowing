@@ -132,3 +132,85 @@ select { background: var(--panel2); border: 1px solid var(--line); border-radius
   .sheet { width: 100%; height: auto; max-height: 85%; margin-top: auto; border-radius: 14px 14px 0 0; }
   .sheet-backdrop { align-items: flex-end; }
 }
+
+/* Login */
+.login { max-width: 520px; margin: 0 auto; padding: 12vh 20px 40px; text-align: center; }
+.login h1 { font-size: 30px; margin-bottom: 6px; }
+.members { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin: 28px 0; }
+.member { background: none; border: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--text); padding: 6px; border-radius: 12px; }
+.member.on { background: var(--panel2); }
+.avatar { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 50%; background: var(--panel2); font-size: 38px; }
+.avatar.sm { width: 32px; height: 32px; font-size: 18px; vertical-align: middle; }
+.login-form { display: flex; flex-direction: column; gap: 10px; max-width: 300px; margin: 0 auto; }
+input:not([type=checkbox]):not([type=range]):not([type=file]), textarea {
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--text); font: inherit; }
+.login-form .btn { padding: 10px; }
+
+/* Library additions */
+.me-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); border: 0; border-radius: 20px; padding: 3px 12px 3px 3px; cursor: pointer; color: var(--text); }
+.section { font-size: 16px; color: var(--muted); font-weight: 600; margin: 8px 0 10px; }
+.thumb .watched { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--good); }
+@media (max-width: 600px) { .me-name { display: none; } .actions .btn { padding: 8px 10px; font-size: 13px; } }
+
+/* Me page */
+.tabs { display: flex; gap: 6px; margin: 4px 0 16px; border-bottom: 1px solid var(--line); }
+.tabs a { padding: 10px 14px; color: var(--muted); border-bottom: 2px solid transparent; }
+.tabs a.on { color: var(--text); border-bottom-color: var(--accent); }
+.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.search { flex: 1; min-width: 160px; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.item { background: var(--panel); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.item .word { font-size: 19px; }
+.item .tr { color: #c3c7cf; white-space: pre-line; font-size: 14px; }
+.ctx { border-left: 3px solid var(--line); padding: 2px 10px; font-size: 14px; line-height: 1.5; }
+.ctx.link { cursor: pointer; }
+.ctx.link:hover { border-left-color: var(--accent); }
+.fav-en { font-size: 16px; }
+.note-text { color: var(--hl); font-size: 14px; }
+.spacer { flex: 1; }
+.small-btn { font-size: 13px; color: var(--muted); }
+.say { background: var(--panel2); border: 0; border-radius: 6px; padding: 2px 8px; cursor: pointer; font-size: 13px; }
+.btn.sm { padding: 4px 10px; font-size: 13px; }
+.btn.danger { background: #d9534f; }
+.panel { background: var(--panel); border-radius: 12px; padding: 4px 16px 16px; margin-bottom: 16px; }
+.panel h3 { font-size: 14px; color: var(--muted); margin: 16px 0 8px; }
+.avatars { display: flex; flex-wrap: wrap; gap: 8px; }
+.avatar-pick { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: var(--panel2); font-size: 22px; cursor: pointer; }
+.avatar-pick.on { border-color: var(--accent); }
+.row-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-form input { flex: 1; min-width: 140px; }
+.ok { color: var(--good); }
+.logout { margin-top: 18px; }
+.member-row { border-top: 1px solid var(--line); padding: 10px 0; }
+.lib-access { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 14px; align-items: center; }
+
+/* Clickable words and dictionary card */
+.w { cursor: pointer; border-radius: 3px; }
+.w:hover { background: rgba(79,140,255,.25); }
+.w.sel { background: var(--accent); color: #fff; }
+.sub-tools { display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: 3px; background: rgba(255,255,255,.08); border-radius: 6px; padding: 1px 3px; }
+.sub-tools button { background: none; border: 0; color: var(--text); cursor: pointer; font-size: 15px; padding: 0 4px; }
+.sub-tools button.on { color: var(--hl); }
+.cue .fav { color: var(--hl); }
+.cue .note { color: var(--hl); }
+.dict-backdrop { position: fixed; inset: 0; z-index: 20; }
+.dict-card { position: fixed; z-index: 21; width: 320px; max-width: calc(100vw - 16px); max-height: 60vh; overflow-y: auto; background: #1f5135; border: 1px solid #2f7a50; border-radius: 10px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); text-align: left; }
+.dict-head { display: flex; align-items: center; gap: 6px; }
+.dict-word { font-size: 20px; font-weight: 700; flex: 1; }
+.dict-head .icon { padding: 2px 6px; font-size: 18px; }
+.dict-head .star.on { color: var(--hl); }
+.dict-ph { display: flex; align-items: center; gap: 8px; color: #b9dcc7; font-size: 13px; margin: 4px 0 8px; flex-wrap: wrap; }
+.dict-ph .say { background: rgba(255,255,255,.12); }
+.dict-card ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.dict-card .base { margin-top: 8px; border-top: 1px solid rgba(255,255,255,.15); padding-top: 6px; }
+.base-head { font-size: 13px; color: #b9dcc7; margin-bottom: 2px; }
+.dict-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.dict-tags span { font-size: 11px; background: rgba(255,255,255,.12); border-radius: 4px; padding: 1px 6px; }
+
+/* Note modal */
+.sheet-backdrop.center { align-items: center; justify-content: center; }
+.note-modal { width: 440px; max-width: calc(100vw - 24px); background: var(--panel); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.note-en { font-size: 16px; }
+.note-modal textarea { resize: vertical; }
+.note-actions { display: flex; justify-content: flex-end; gap: 8px; }

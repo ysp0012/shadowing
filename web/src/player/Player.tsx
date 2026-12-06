@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { fmtTime, type Cue, type Track } from '../api';
-import { DISPLAY_LABEL, MODE_LABEL, usePrefs, useVideoState, type Display, type Mode } from '../prefs';
+import { api, fmtTime, type Cue, type Favorite, type Track } from '../api';
+import { DISPLAY_LABEL, MODE_LABEL, usePrefs, type Display, type Mode } from '../prefs';
+import { DictCard, Words, type Lookup } from './DictCard';
 import { cueAt, useEngine } from './engine';
 import { Icon } from './icons';
 import { Settings } from './Settings';
@@ -18,7 +19,22 @@ export interface PlayerProps {
   tracks?: Track[];
   picked?: string[];
   onPickTracks?: (ids: string[]) => void;
+  /** Start here (seconds) instead of the saved position, e.g. when opened from a favourite. */
+  startAt?: number;
   onClose: () => void;
+}
+
+/** Position and subtitle offset, saved per member on the server. */
+function useProgress(key: string) {
+  const [state, setState] = useState<{ position: number; offset: number; loaded: boolean }>({ position: 0, offset: 0, loaded: false });
+  useEffect(() => {
+    api.progress(key).then((p) => setState({ ...p, loaded: true })).catch(() => setState((s) => ({ ...s, loaded: true })));
+  }, [key]);
+  const save = (p: { position?: number; offset?: number }) => {
+    setState((s) => ({ ...s, ...p }));
+    void api.saveProgress(key, p).catch(() => {});
+  };
+  return [state, save] as const;
 }
 
 const DISPLAYS: Display[] = ['both', 'en', 'zh', 'none'];
@@ -27,7 +43,10 @@ const RATES = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5];
 export function Player(props: PlayerProps) {
   const { title, langLabel, src, placeholder, stateKey, onClose } = props;
   const [prefs, setPrefs] = usePrefs();
-  const [vstate, setVstate] = useVideoState(stateKey);
+  const [vstate, saveProgress] = useProgress(stateKey);
+  const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [favs, setFavs] = useState<Map<number, Favorite>>(new Map());
+  const [noteFor, setNoteFor] = useState<Cue | null>(null);
   const set = (p: Partial<typeof prefs>) => setPrefs({ ...prefs, ...p });
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -62,19 +81,61 @@ export function Player(props: PlayerProps) {
   // Remember where we were, every few seconds and when leaving.
   const posRef = useRef(0);
   posRef.current = time;
+  const lastSaved = useRef(0);
   useEffect(() => {
-    const save = () => posRef.current > 1 && setVstate({ ...vstate, position: posRef.current });
+    const save = () => {
+      const t = posRef.current;
+      if (t > 1 && Math.abs(t - lastSaved.current) > 1) { lastSaved.current = t; void api.saveProgress(stateKey, { position: t }).catch(() => {}); }
+    };
     const id = window.setInterval(save, 5000);
     window.addEventListener('pagehide', save);
     return () => { clearInterval(id); window.removeEventListener('pagehide', save); save(); };
+  }, [stateKey]);
+
+  // Restore the saved position (or the requested start) once both the video and the progress are ready.
+  const restored = useRef(false);
+  const [metaReady, setMetaReady] = useState(false);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !metaReady || !vstate.loaded || restored.current) return;
+    restored.current = true;
+    const target = props.startAt ?? vstate.position;
+    if (target > 1 && target < v.duration - 3) v.currentTime = Math.max(0, target - (props.startAt !== undefined ? prefs.pad : 0));
+    if (props.startAt !== undefined) void v.play().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vstate.offset]);
+  }, [metaReady, vstate.loaded]);
 
   const onLoaded = () => {
     const v = videoRef.current!;
     setDuration(v.duration);
     v.playbackRate = prefs.rate;
-    if (vstate.position > 3 && vstate.position < v.duration - 5) v.currentTime = vstate.position;
+    setMetaReady(true);
+  };
+
+  // Favourite sentences of this video.
+  useEffect(() => {
+    api.favorites(stateKey).then((list) => setFavs(new Map(list.map((f) => [f.cue_i, f])))).catch(() => {});
+  }, [stateKey]);
+  const toggleFav = async (c: Cue) => {
+    const f = favs.get(c.i);
+    const next = new Map(favs);
+    if (f) { await api.removeFavorite(f.id); next.delete(c.i); }
+    else next.set(c.i, await api.addFavorite({ videoKey: stateKey, videoName: title, cueI: c.i, start: c.start - vstate.offset, end: c.end - vstate.offset, en: c.en, zh: c.zh }));
+    setFavs(next);
+  };
+  const saveNote = async (c: Cue, note: string) => {
+    const f = favs.get(c.i);
+    const next = new Map(favs);
+    if (f) { await api.noteFavorite(f.id, note); next.set(c.i, { ...f, note }); }
+    else next.set(c.i, await api.addFavorite({ videoKey: stateKey, videoName: title, cueI: c.i, start: c.start - vstate.offset, end: c.end - vstate.offset, en: c.en, zh: c.zh, note }));
+    setFavs(next);
+    setNoteFor(null);
+  };
+
+  const openWord = (c: Cue) => (word: string, e: React.MouseEvent) => {
+    videoRef.current?.pause();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setLookup({ word, x: r.left + r.width / 2, y: r.top, context: { en: c.en, zh: c.zh, videoKey: stateKey, videoName: title, start: c.start - vstate.offset } });
   };
 
   const seekRatio = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -97,7 +158,7 @@ export function Player(props: PlayerProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
-      if (tag === 'SELECT' || tag === 'INPUT') return;
+      if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA' || lookup || noteFor) return;
       const k = e.key.toLowerCase();
       if (e.code === 'Space') { e.preventDefault(); engine.toggle(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); engine.prev(); }
@@ -177,7 +238,16 @@ export function Player(props: PlayerProps) {
           <div className={`subtitle ${prefs.mask && !revealed ? 'masked' : ''}`} onClick={() => setRevealed(true)}>
             {visible && shown && prefs.display !== 'none' ? (
               <>
-                {prefs.display !== 'zh' && shown.en && <div className="en"><span className="num">{shown.i}</span>{shown.en}</div>}
+                {prefs.display !== 'zh' && shown.en && (
+                  <div className="en">
+                    <span className="sub-tools" onClick={(e) => e.stopPropagation()}>
+                      <button className={favs.has(shown.i) ? 'on' : ''} onClick={() => toggleFav(shown)} title="收藏这句">{favs.has(shown.i) ? '★' : '☆'}</button>
+                      <button onClick={() => setNoteFor(shown)} title="笔记">✎</button>
+                    </span>
+                    <span className="num">{shown.i}</span>
+                    {prefs.mask && !revealed ? shown.en : <Words text={shown.en} onWord={openWord(shown)} active={lookup?.word} />}
+                  </div>
+                )}
                 {prefs.display !== 'en' && shown.zh && <div className="zh">{prefs.display === 'zh' && <span className="num">{shown.i}</span>}{shown.zh}</div>}
               </>
             ) : <div className="en placeholder">{prefs.display === 'none' && shown ? `第 ${shown.i} 句（字幕已隐藏）` : ' '}</div>}
@@ -218,8 +288,8 @@ export function Player(props: PlayerProps) {
           <div className="cues" ref={listRef}>
             {cues.map((c, i) => (
               <div key={c.i} data-i={i} className={`cue ${i === shownIdx ? 'active' : ''} ${inAb(i) ? 'in-ab' : ''}`} onClick={() => engine.seekTo(i)}>
-                <div className="meta">{c.i} · {fmtTime(c.start)}</div>
-                {prefs.display !== 'zh' && <div className="en">{c.en}</div>}
+                <div className="meta">{favs.has(c.i) && <span className="fav">★ </span>}{c.i} · {fmtTime(c.start)}{favs.get(c.i)?.note && <span className="note"> · {favs.get(c.i)!.note}</span>}</div>
+                {prefs.display !== 'zh' && <div className="en">{i === shownIdx ? <Words text={c.en} onWord={openWord(c)} active={lookup?.word} /> : c.en}</div>}
                 {prefs.display !== 'en' && c.zh && <div className="zh">{c.zh}</div>}
               </div>
             ))}
@@ -228,14 +298,33 @@ export function Player(props: PlayerProps) {
         </aside>
       </main>
 
+      {lookup && <DictCard lookup={lookup} onClose={() => setLookup(null)} />}
+      {noteFor && <NoteModal cue={noteFor} initial={favs.get(noteFor.i)?.note ?? ''} onSave={(n) => saveNote(noteFor, n)} onClose={() => setNoteFor(null)} />}
       {showSettings && (
         <Settings
           prefs={prefs} setPrefs={set}
-          offset={vstate.offset} setOffset={(offset) => setVstate({ ...vstate, offset })}
+          offset={vstate.offset} setOffset={(offset) => saveProgress({ offset })}
           tracks={props.tracks} picked={props.picked} onPickTracks={props.onPickTracks}
           onClose={() => setShowSettings(false)}
         />
       )}
+    </div>
+  );
+}
+
+function NoteModal({ cue, initial, onSave, onClose }: { cue: Cue; initial: string; onSave: (note: string) => void; onClose: () => void }) {
+  const [note, setNote] = useState(initial);
+  return (
+    <div className="sheet-backdrop center" onClick={onClose}>
+      <div className="note-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="muted small">第 {cue.i} 句</div>
+        <div className="note-en">{cue.en}</div>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="写点笔记：难点、连读、用法…" autoFocus rows={4} />
+        <div className="note-actions">
+          <button className="btn ghost" onClick={onClose}>取消</button>
+          <button className="btn" onClick={() => onSave(note.trim())}>保存（同时收藏这句）</button>
+        </div>
+      </div>
     </div>
   );
 }

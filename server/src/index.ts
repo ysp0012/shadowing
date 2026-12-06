@@ -8,6 +8,9 @@ import { playbackMode, type ProbeResult } from './probe.js';
 import { isScanning, listLibraries, scan } from './scanner.js';
 import { remuxPath, remuxStatus, startRemux, thumbnail, touch } from './media.js';
 import { autoCues, combineTracks, type SubTrack } from './subtitles/tracks.js';
+import { canSee, registerAuth, type User } from './auth.js';
+import { registerDict } from './dict.js';
+import { registerUserData } from './userdata.js';
 
 interface VideoRow {
   id: string; library: string; rel_path: string; dir: string; name: string;
@@ -23,11 +26,15 @@ await app.register(fastifyStatic, {
   wildcard: false,
 });
 
+registerAuth(app);
+registerDict(app);
+registerUserData(app);
+
 const getVideo = db.prepare('SELECT * FROM videos WHERE id = ?');
 
-function load(id: string) {
+function load(id: string, user: User | undefined) {
   const row = getVideo.get(id) as VideoRow | undefined;
-  if (!row) return null;
+  if (!row || !canSee(user, row.library)) return null;
   const probe = row.probe ? (JSON.parse(row.probe) as ProbeResult) : null;
   const libRoot = path.join(config.mediaDir, row.library);
   return {
@@ -53,14 +60,20 @@ const notFound = (reply: FastifyReply) => reply.code(404).send({ error: '找不�
 
 app.get('/api/health', async () => ({ ok: true }));
 
-app.get('/api/libraries', async () => {
-  const names = await listLibraries();
+app.get('/api/all-libraries', async (req, reply) => {
+  if (!req.user?.is_admin) return reply.code(403).send({ error: '只有管理员可以这样做' });
+  return { libraries: await listLibraries() };
+});
+
+app.get('/api/libraries', async (req) => {
+  const names = (await listLibraries()).filter((n) => canSee(req.user, n));
   const count = db.prepare('SELECT COUNT(*) AS n FROM videos WHERE library = ?');
   return { libraries: names.map((name) => ({ name, count: (count.get(name) as { n: number }).n })), scanning: isScanning() };
 });
 
-app.get<{ Querystring: { library: string; dir?: string } }>('/api/browse', async (req) => {
+app.get<{ Querystring: { library: string; dir?: string } }>('/api/browse', async (req, reply) => {
   const { library } = req.query;
+  if (!canSee(req.user, library)) return reply.code(403).send({ error: '没有权限查看这个视频库' });
   const dir = (req.query.dir ?? '').replace(/^\/+|\/+$/g, '');
   const rows = db.prepare('SELECT * FROM videos WHERE library = ? ORDER BY rel_path').all(library) as unknown as VideoRow[];
   const prefix = dir ? `${dir}/` : '';
@@ -82,7 +95,7 @@ app.get<{ Querystring: { library: string; dir?: string } }>('/api/browse', async
 });
 
 app.get<{ Params: { id: string } }>('/api/videos/:id', async (req, reply) => {
-  const v = load(req.params.id);
+  const v = load(req.params.id, req.user);
   if (!v) return notFound(reply);
   return {
     ...summary(v.row), library: v.row.library, relPath: v.row.rel_path,
@@ -92,7 +105,7 @@ app.get<{ Params: { id: string } }>('/api/videos/:id', async (req, reply) => {
 
 /** Tell the player which URL to load, starting a remux when needed. Poll until ready. */
 app.get<{ Params: { id: string } }>('/api/videos/:id/play', async (req, reply) => {
-  const v = load(req.params.id);
+  const v = load(req.params.id, req.user);
   if (!v) return notFound(reply);
   if (v.playback === 'direct') return { ready: true, progress: 1, url: `/api/videos/${v.row.id}/file` };
   if (v.playback === 'unsupported' || !v.probe) {
@@ -108,12 +121,13 @@ app.get<{ Params: { id: string } }>('/api/videos/:id/play', async (req, reply) =
 });
 
 app.get<{ Params: { id: string } }>('/api/videos/:id/file', async (req, reply) => {
-  const v = load(req.params.id);
+  const v = load(req.params.id, req.user);
   if (!v) return notFound(reply);
   return reply.sendFile(v.row.rel_path, v.libRoot);
 });
 
 app.get<{ Params: { id: string } }>('/api/videos/:id/remuxed', async (req, reply) => {
+  if (!load(req.params.id, req.user)) return notFound(reply);
   const file = remuxPath(req.params.id);
   if (!fs.existsSync(file)) return notFound(reply);
   await touch(file);
@@ -121,7 +135,7 @@ app.get<{ Params: { id: string } }>('/api/videos/:id/remuxed', async (req, reply
 });
 
 app.get<{ Params: { id: string } }>('/api/videos/:id/thumb', async (req, reply) => {
-  const v = load(req.params.id);
+  const v = load(req.params.id, req.user);
   if (!v) return notFound(reply);
   try {
     const file = await thumbnail(v.row.id, v.abs, v.probe?.duration ?? 0);
@@ -134,7 +148,7 @@ app.get<{ Params: { id: string } }>('/api/videos/:id/thumb', async (req, reply) 
 
 /** Sentences for the player. `tracks` = comma-separated track ids; omitted = automatic choice. */
 app.get<{ Params: { id: string }; Querystring: { tracks?: string } }>('/api/videos/:id/cues', async (req, reply) => {
-  const v = load(req.params.id);
+  const v = load(req.params.id, req.user);
   if (!v) return notFound(reply);
   const ids = (req.query.tracks ?? '').split(',').filter(Boolean);
   if (!ids.length) return autoCues(v.row.id, v.abs, v.libRoot, v.tracks);
@@ -143,7 +157,10 @@ app.get<{ Params: { id: string }; Querystring: { tracks?: string } }>('/api/vide
   return combineTracks(v.row.id, v.abs, v.libRoot, picked);
 });
 
-app.post('/api/scan', async () => scan());
+app.post('/api/scan', async (req, reply) => {
+  if (!req.user?.is_admin) return reply.code(403).send({ error: '只有管理员可以刷新视频库' });
+  return scan();
+});
 app.get('/api/scan', async () => ({ scanning: isScanning() }));
 
 // Single-page app: unknown non-API paths get index.html.

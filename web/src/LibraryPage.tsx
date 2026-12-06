@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, fmtTime, type Library, type VideoSummary } from './api';
+import { api, fmtTime, type Library, type Recent, type VideoSummary } from './api';
+import { useMe } from './auth';
 import { go } from './App';
 
 export function LibraryPage({ library, dir = '' }: { library?: string; dir?: string }) {
@@ -7,11 +8,16 @@ export function LibraryPage({ library, dir = '' }: { library?: string; dir?: str
   const [data, setData] = useState<Awaited<ReturnType<typeof api.browse>> | null>(null);
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [recent, setRecent] = useState<Recent[]>([]);
+  const { me } = useMe();
 
   const reload = () => {
     setError('');
     if (library) api.browse(library, dir).then(setData).catch((e) => setError(e.message));
-    else api.libraries().then((r) => { setLibs(r.libraries); setScanning(r.scanning); }).catch((e) => setError(e.message));
+    else {
+      api.libraries().then((r) => { setLibs(r.libraries); setScanning(r.scanning); }).catch((e) => setError(e.message));
+      api.recent().then(setRecent).catch(() => {});
+    }
   };
   useEffect(reload, [library, dir]);
 
@@ -29,7 +35,8 @@ export function LibraryPage({ library, dir = '' }: { library?: string; dir?: str
         <h1 onClick={() => go('')}>影子跟读</h1>
         <div className="actions">
           <button className="btn ghost" onClick={() => go('local')}>打开本地文件</button>
-          <button className="btn" onClick={rescan} disabled={scanning}>{scanning ? '扫描中…' : '刷新视频库'}</button>
+          {me.isAdmin && <button className="btn" onClick={rescan} disabled={scanning}>{scanning ? '扫描中…' : '刷新视频库'}</button>}
+          <button className="me-btn" onClick={() => go('me')} title="我的"><span className="avatar sm">{me.avatar}</span><span className="me-name">{me.name}</span></button>
         </div>
       </header>
       {library && (
@@ -43,6 +50,25 @@ export function LibraryPage({ library, dir = '' }: { library?: string; dir?: str
         </nav>
       )}
       {error && <p className="error">{error}</p>}
+
+      {!library && recent.length > 0 && (
+        <>
+          <h2 className="section">继续学习</h2>
+          <div className="grid">
+            {recent.slice(0, 6).map((r) => (
+              <div key={r.id} className="card video" onClick={() => go(`play/${r.id}`)}>
+                <div className="thumb">
+                  <img src={`/api/videos/${r.id}/thumb`} loading="lazy" alt="" />
+                  <div className="watched" style={{ width: r.duration ? `${Math.min(100, (r.position / r.duration) * 100)}%` : 0 }} />
+                </div>
+                <div className="card-title" title={r.name}>{r.name.replace(/\.[^.]+$/, '')}</div>
+                <div className="card-meta">{r.library} · 看到 {fmtTime(r.position)}</div>
+              </div>
+            ))}
+          </div>
+          <h2 className="section">视频库</h2>
+        </>
+      )}
 
       {!library && libs && (
         libs.length ? (

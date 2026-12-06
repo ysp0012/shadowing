@@ -11,6 +11,8 @@ export const config = {
   cacheLimitGb: Number(process.env.CACHE_LIMIT_GB ?? 50),
   /** Minutes between automatic library rescans (0 = only on startup / manual). */
   scanIntervalMin: Number(process.env.SCAN_INTERVAL_MIN ?? 30),
+  /** Offline dictionary built from ECDICT (see scripts/build-dict.mjs). */
+  dictPath: process.env.DICT_PATH ?? '',
   webDir: path.resolve(process.env.WEB_DIR ?? path.join(import.meta.dirname, '../../web/dist')),
 };
 

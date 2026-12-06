@@ -44,6 +44,3 @@ function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
 
 export const usePrefs = () => useStored<Prefs>('prefs', defaultPrefs);
 
-/** Per-video settings: subtitle offset and last position. */
-export interface VideoState { offset: number; position: number }
-export const useVideoState = (key: string) => useStored<VideoState>(`video:${key}`, { offset: 0, position: 0 });

@@ -7,7 +7,7 @@ export const LANG_LABEL: Record<string, string> = { bilingual: '英语·中文',
 const close = () => (history.length > 1 ? history.back() : (location.hash = '#/'));
 
 /** Player for a video in the NAS library. */
-export function PlayerPage({ id }: { id: string }) {
+export function PlayerPage({ id, startAt }: { id: string; startAt?: number }) {
   const [video, setVideo] = useState<VideoDetail | null>(null);
   const [play, setPlay] = useState<PlayInfo | null>(null);
   const [subs, setSubs] = useState<CueResult | null>(null);
@@ -58,6 +58,7 @@ export function PlayerPage({ id }: { id: string }) {
       tracks={video?.tracks}
       picked={picked}
       onPickTracks={setPicked}
+      startAt={startAt}
       onClose={close}
     />
   );
