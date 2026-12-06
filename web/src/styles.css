@@ -17,7 +17,7 @@ a { color: var(--accent); cursor: pointer; }
 select { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; max-width: 100%; }
 
 /* Library */
-.library { max-width: 1200px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-left)); }
+.library { max-width: 1200px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
 .lib-header { display: flex; justify-content: space-between; align-items: center; }
 .lib-header h1 { font-size: 22px; cursor: pointer; }
 .crumbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 16px; color: var(--muted); }
@@ -134,7 +134,7 @@ select { background: var(--panel2); border: 1px solid var(--line); border-radius
 }
 
 /* Login */
-.login { max-width: 520px; margin: 0 auto; padding: 12vh 20px 40px; text-align: center; }
+.login { max-width: 520px; padding-top: max(12vh, env(safe-area-inset-top)); margin: 0 auto; padding: 12vh 20px 40px; text-align: center; }
 .login h1 { font-size: 30px; margin-bottom: 6px; }
 .members { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin: 28px 0; }
 .member { background: none; border: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--text); padding: 6px; border-radius: 12px; }

@@ -1,4 +1,4 @@
-# 飞牛 fnOS：Docker → Compose → 新建项目，粘贴本文件。
+# 飞牛 fnOS：Docker → Compose → 新增项目，粘贴本文件。详细步骤见 README「在飞牛 fnOS 上部署」。
 # 把下面 volumes 里冒号左边的路径改成你 NAS 上视频文件夹的真实路径。
 services:
   shadowing:
@@ -12,6 +12,11 @@ services:
       - TZ=Asia/Shanghai
       - CACHE_LIMIT_GB=50       # mkv 转换缓存的上限
       - SCAN_INTERVAL_MIN=30    # 每隔多少分钟自动扫描新视频
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
     volumes:
       - ./data:/data                          # 网站自己的数据库和缓存（可写）
       # 每一行是一个"视频库"，在网站里显示为一个分类；:ro 表示只读，不会改动原文件
