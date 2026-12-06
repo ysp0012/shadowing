@@ -214,3 +214,12 @@ input:not([type=checkbox]):not([type=range]):not([type=file]), textarea {
 .note-en { font-size: 16px; }
 .note-modal textarea { resize: vertical; }
 .note-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Library admin: NAS folder browser */
+.crumbs.fs { margin: 6px 0 8px; font-size: 14px; }
+.fs-list { max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.fs-item { padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; gap: 8px; align-items: center; }
+.fs-item:last-child { border-bottom: 0; }
+.fs-item:hover { background: var(--panel2); }
+.path { word-break: break-all; margin-top: 2px; }
+code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; }

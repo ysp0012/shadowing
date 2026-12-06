@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, fmtTime, speak, type Favorite, type Me, type Word } from './api';
+import { api, fmtTime, speak, type AdminLibrary, type Favorite, type FsListing, type Me, type Word } from './api';
 import { useMe } from './auth';
 import { go } from './App';
 import { Icon } from './player/icons';
@@ -20,10 +20,12 @@ export function MePage({ tab = 'words' }: { tab?: string }) {
       </header>
       <nav className="tabs">
         {TABS.map(([k, label]) => <a key={k} className={tab === k ? 'on' : ''} onClick={() => go(`me/${k}`)}>{label}</a>)}
+        {me.isAdmin && <a className={tab === 'libraries' ? 'on' : ''} onClick={() => go('me/libraries')}>视频库管理</a>}
       </nav>
       {tab === 'words' && <WordsTab />}
       {tab === 'favorites' && <FavoritesTab />}
       {tab === 'account' && <AccountTab />}
+      {tab === 'libraries' && me.isAdmin && <LibrariesTab />}
     </div>
   );
 }
@@ -215,4 +217,103 @@ function DeleteButton({ onConfirm }: { onConfirm: () => void }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t); }, [armed]);
   return <button className={`btn ${armed ? 'danger' : 'ghost'} sm`} onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? '确认删除' : '删除'}</button>;
+}
+
+/** Admin: pick which NAS folders are video libraries. */
+function LibrariesTab() {
+  const [libs, setLibs] = useState<AdminLibrary[] | null>(null);
+  const [roots, setRoots] = useState<string[]>([]);
+  const [listing, setListing] = useState<FsListing | null>(null);
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const loadLibs = () => api.adminLibraries().then(setLibs).catch((e) => setError(e.message));
+  const browse = (p: string) => {
+    setError('');
+    api.adminFs(p).then((l) => { setListing(l); setName(l.path.split('/').pop() ?? ''); }).catch((e) => setError(e.message));
+  };
+  useEffect(() => {
+    void loadLibs();
+    api.adminRoots().then((r) => { setRoots(r.roots); if (r.roots[0]) browse(r.roots[0]); }).catch((e) => setError(e.message));
+  }, []);
+
+  const add = async () => {
+    if (!listing) return;
+    setError(''); setMsg('');
+    try {
+      await api.addLibrary(name, listing.path);
+      setMsg(`已添加"${name}"，正在扫描视频，稍后刷新首页就能看到`);
+      void loadLibs();
+      setTimeout(() => void loadLibs(), 4000);
+    } catch (e) { setError((e as Error).message); }
+  };
+  const remove = async (l: AdminLibrary) => {
+    try { await api.removeLibrary(l.name); void loadLibs(); } catch (e) { setError((e as Error).message); }
+  };
+
+  const used = new Set((libs ?? []).map((l) => l.root));
+  const crumbs = listing ? listing.path.split('/').filter(Boolean) : [];
+
+  return (
+    <div className="account">
+      <section className="panel">
+        <h3>当前的视频库</h3>
+        {libs && !libs.length && <p className="muted">还没有视频库，在下面选一个 NAS 文件夹添加。</p>}
+        {libs?.map((l) => (
+          <div key={l.name} className="member-row">
+            <div className="item-head">
+              <b>{l.name}</b>
+              <span className="muted small">{l.count} 个视频</span>
+              <span className="spacer" />
+              {l.source === 'ui' ? <DeleteButton onConfirm={() => remove(l)} /> : <span className="muted small">在 docker-compose 中挂载</span>}
+            </div>
+            <div className="muted small path">{l.root}</div>
+          </div>
+        ))}
+        <p className="muted small">移除视频库不会删除 NAS 上的任何文件，只是网站里不再显示；这个库里的学习进度和收藏会保留在账号里。</p>
+      </section>
+
+      <section className="panel">
+        <h3>添加视频库：选择 NAS 上的文件夹</h3>
+        {!roots.length && !error && <p className="muted">加载中…</p>}
+        {roots.length === 0 && error && (
+          <p className="muted small">没有找到 NAS 挂载。请在 docker-compose 的 volumes 里加一行，例如 <code>- /vol1:/nas/vol1:ro</code>，然后重建容器。</p>
+        )}
+        {roots.length > 1 && (
+          <div className="seg">{roots.map((r) => <button key={r} className={listing?.path.startsWith(r) ? 'on' : ''} onClick={() => browse(r)}>{r}</button>)}</div>
+        )}
+        {listing && (
+          <>
+            <nav className="crumbs fs">
+              {crumbs.map((c, i) => {
+                const p = '/' + crumbs.slice(0, i + 1).join('/');
+                const inside = roots.some((r) => p === r || p.startsWith(r + '/'));
+                return <span key={i}><span>/</span>{inside ? <a onClick={() => browse(p)}>{c}</a> : <span>{c}</span>}</span>;
+              })}
+            </nav>
+            <div className="fs-list">
+              {listing.parent && <div className="fs-item" onClick={() => browse(listing.parent!)}>⬆ 上一级</div>}
+              {listing.dirs.map((d) => {
+                const full = `${listing.path}/${d}`;
+                return (
+                  <div key={d} className="fs-item" onClick={() => browse(full)}>
+                    ▤ {d}{used.has(full) && <span className="tag">已是视频库</span>}
+                  </div>
+                );
+              })}
+              {!listing.dirs.length && <div className="muted small pad">没有子文件夹</div>}
+            </div>
+            <p className="muted small">当前文件夹：{listing.path}{listing.videos ? ` · 里面直接有 ${listing.videos} 个视频` : ''}（子文件夹里的视频也会被扫描）</p>
+            <div className="row-form">
+              <input placeholder="视频库名字，例如：美剧" value={name} onChange={(e) => setName(e.target.value)} />
+              <button className="btn" disabled={!name.trim() || used.has(listing.path)} onClick={add}>把这个文件夹添加为视频库</button>
+            </div>
+          </>
+        )}
+        {msg && <p className="ok">{msg}</p>}
+        {error && <p className="error">{error}</p>}
+      </section>
+    </div>
+  );
 }

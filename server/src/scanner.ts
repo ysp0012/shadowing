@@ -12,13 +12,37 @@ const SUB_DIRS = new Set(['subs', 'sub', 'subtitles', '字幕']);
 export const videoId = (library: string, rel: string) =>
   crypto.createHash('sha1').update(`${library}/${rel}`).digest('hex').slice(0, 16);
 
-export async function listLibraries(): Promise<string[]> {
+export interface LibraryInfo { name: string; root: string; source: 'ui' | 'mount' }
+
+/**
+ * Video libraries: the folders the admin picked in the web UI, plus every sub-folder
+ * of MEDIA_DIR (folders mounted one by one in docker-compose).
+ */
+export async function libraryInfos(): Promise<LibraryInfo[]> {
+  const fromDb = (db.prepare('SELECT name, path FROM libraries ORDER BY created_at').all() as { name: string; path: string }[])
+    .map((r) => ({ name: r.name, root: r.path, source: 'ui' as const }));
+  let mounted: LibraryInfo[] = [];
   try {
     const ents = await fs.readdir(config.mediaDir, { withFileTypes: true });
-    return ents.filter((e) => e.isDirectory() && !SKIP_DIRS.test(e.name)).map((e) => e.name).sort();
-  } catch {
-    return [];
-  }
+    mounted = ents.filter((e) => e.isDirectory() && !SKIP_DIRS.test(e.name))
+      .map((e) => ({ name: e.name, root: path.join(config.mediaDir, e.name), source: 'mount' as const }));
+  } catch { /* no MEDIA_DIR */ }
+  const names = new Set(fromDb.map((l) => l.name));
+  return [...fromDb, ...mounted.filter((l) => !names.has(l.name))].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+}
+
+export async function listLibraries(): Promise<string[]> {
+  return (await libraryInfos()).map((l) => l.name);
+}
+
+const rootCache = new Map<string, string>();
+/** Folder of a library on disk, or undefined if it no longer exists. */
+export function libraryRoot(name: string): string | undefined {
+  return rootCache.get(name);
+}
+export async function refreshRoots() {
+  rootCache.clear();
+  for (const l of await libraryInfos()) rootCache.set(l.name, l.root);
 }
 
 interface DirEntry { videos: string[]; subs: string[] }
@@ -85,8 +109,14 @@ export function embeddedTracks(p: ProbeResult): SubTrack[] {
 let scanning: Promise<ScanStats> | null = null;
 export interface ScanStats { libraries: number; videos: number; probed: number; removed: number; ms: number }
 
+let again = false;
+/** Run a scan; if one is already running, run once more after it so new libraries are picked up. */
 export function scan(): Promise<ScanStats> {
-  scanning ??= doScan().finally(() => { scanning = null; });
+  if (scanning) { again = true; return scanning; }
+  scanning = doScan().finally(() => {
+    scanning = null;
+    if (again) { again = false; void scan(); }
+  });
   return scanning;
 }
 export const isScanning = () => scanning !== null;
@@ -94,6 +124,7 @@ export const isScanning = () => scanning !== null;
 async function doScan(): Promise<ScanStats> {
   const t0 = Date.now();
   const stamp = t0;
+  await refreshRoots();
   const libs = await listLibraries();
   let videos = 0, probed = 0;
   const getRow = db.prepare('SELECT size, mtime, probe FROM videos WHERE id = ?');
@@ -103,7 +134,7 @@ async function doScan(): Promise<ScanStats> {
       subtitles=excluded.subtitles, seen_at=excluded.seen_at`);
 
   for (const lib of libs) {
-    const root = path.join(config.mediaDir, lib);
+    const root = libraryRoot(lib)!;
     const dirs = new Map<string, DirEntry>();
     await walk(root, '', dirs);
     for (const [dir, entry] of dirs) {

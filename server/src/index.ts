@@ -5,7 +5,8 @@ import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { db } from './db.js';
 import { playbackMode, type ProbeResult } from './probe.js';
-import { isScanning, listLibraries, scan } from './scanner.js';
+import { isScanning, libraryRoot, listLibraries, refreshRoots, scan } from './scanner.js';
+import { registerAdmin } from './admin.js';
 import { remuxPath, remuxStatus, startRemux, thumbnail, touch } from './media.js';
 import { autoCues, combineTracks, type SubTrack } from './subtitles/tracks.js';
 import { canSee, registerAuth, type User } from './auth.js';
@@ -29,6 +30,8 @@ await app.register(fastifyStatic, {
 registerAuth(app);
 registerDict(app);
 registerUserData(app);
+registerAdmin(app);
+await refreshRoots();
 
 const getVideo = db.prepare('SELECT * FROM videos WHERE id = ?');
 
@@ -36,7 +39,8 @@ function load(id: string, user: User | undefined) {
   const row = getVideo.get(id) as VideoRow | undefined;
   if (!row || !canSee(user, row.library)) return null;
   const probe = row.probe ? (JSON.parse(row.probe) as ProbeResult) : null;
-  const libRoot = path.join(config.mediaDir, row.library);
+  const libRoot = libraryRoot(row.library);
+  if (!libRoot) return null;
   return {
     row, probe, libRoot,
     abs: path.join(libRoot, row.rel_path),
@@ -170,7 +174,7 @@ app.setNotFoundHandler((req, reply) => {
 });
 
 await app.listen({ port: config.port, host: config.host });
-app.log.info(`media: ${config.mediaDir}  data: ${config.dataDir}  web: ${hasWeb ? config.webDir : '(not built)'}`);
+app.log.info(`nas: ${config.nasDir}  media: ${config.mediaDir}  data: ${config.dataDir}  web: ${hasWeb ? config.webDir : '(not built)'}`);
 
 scan().then((s) => app.log.info(s, 'initial scan done')).catch((e) => app.log.error(e, 'scan failed'));
 if (config.scanIntervalMin > 0) {

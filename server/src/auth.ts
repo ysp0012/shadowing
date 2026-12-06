@@ -67,6 +67,12 @@ const requireAdmin = (req: FastifyRequest, reply: FastifyReply) => {
 const AVATARS = ['🐼', '🦊', '🐯', '🐨', '🐸', '🐵', '🐰', '🐻', '🐧', '🦁'];
 
 export function registerAuth(app: FastifyInstance) {
+  // Optional: pre-create the administrator from docker-compose (ADMIN_NAME / ADMIN_PASSWORD) on first start.
+  if (userCount() === 0 && process.env.ADMIN_PASSWORD) {
+    db.prepare('INSERT INTO users (name, avatar, password, is_admin, created_at) VALUES (?, ?, ?, 1, ?)')
+      .run(process.env.ADMIN_NAME?.trim() || '管理员', AVATARS[0], hashPassword(process.env.ADMIN_PASSWORD), Date.now());
+  }
+
   // Every API call except login needs a session cookie.
   app.addHook('onRequest', async (req, reply) => {
     if (!req.url.startsWith('/api/') || req.url.startsWith('/api/auth/') || req.url === '/api/health') return;

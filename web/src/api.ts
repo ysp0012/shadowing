@@ -15,6 +15,8 @@ export interface DictEntry { word: string; phonetic: string; meanings: string[];
 export interface DictResult { query: string; entry: DictEntry | null; base: DictEntry | null }
 export interface Favorite { id: number; video_key: string; video_name: string; cue_i: number; start: number; end: number; en: string; zh: string; note: string; created_at: number }
 export interface Word { id: number; word: string; phonetic: string; translation: string; context_en: string; context_zh: string; video_key: string; video_name: string; start: number; created_at: number }
+export interface AdminLibrary { name: string; root: string; source: 'ui' | 'mount'; count: number }
+export interface FsListing { path: string; parent: string | null; dirs: string[]; videos: number }
 export interface Recent { id: string; name: string; library: string; position: number; duration: number; updatedAt: number }
 
 /** Fired when the session has expired so the app can show the login screen. */
@@ -41,6 +43,11 @@ export const api = {
   cues: (id: string, tracks: string[] = []) =>
     get<CueResult>(`/api/videos/${id}/cues${tracks.length ? `?tracks=${tracks.join(',')}` : ''}`),
   scan: () => get<{ videos: number }>('/api/scan', { method: 'POST' }),
+  adminRoots: () => get<{ roots: string[]; nasDir: string }>('/api/admin/roots'),
+  adminFs: (path: string) => get<FsListing>(`/api/admin/fs?path=${encodeURIComponent(path)}`),
+  adminLibraries: () => get<AdminLibrary[]>('/api/admin/libraries'),
+  addLibrary: (name: string, path: string) => send<{ ok: true }>('POST', '/api/admin/libraries', { name, path }),
+  removeLibrary: (name: string) => send<{ ok: true }>('DELETE', `/api/admin/libraries/${encodeURIComponent(name)}`),
   allLibraries: () => get<{ libraries: string[] }>('/api/all-libraries'),
 
   members: () => get<{ setup: boolean; members: Member[] }>('/api/auth/members'),

@@ -5,6 +5,8 @@ export const config = {
   host: process.env.HOST ?? '0.0.0.0',
   /** Each sub-folder of MEDIA_DIR is shown as one library. Mount NAS folders here read-only. */
   mediaDir: path.resolve(process.env.MEDIA_DIR ?? '/media'),
+  /** Whole NAS mounted read-only here; the admin picks library folders under it in the web UI. */
+  nasDir: path.resolve(process.env.NAS_DIR ?? '/nas'),
   /** Writable folder for the database and caches. */
   dataDir: path.resolve(process.env.DATA_DIR ?? '/data'),
   /** Max size of the remux cache in GB; oldest files are removed first. */

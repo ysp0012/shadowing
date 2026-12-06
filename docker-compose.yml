@@ -1,5 +1,4 @@
 # 飞牛 fnOS：Docker → Compose → 新增项目，粘贴本文件。详细步骤见 README「在飞牛 fnOS 上部署」。
-# 把下面 volumes 里冒号左边的路径改成你 NAS 上视频文件夹的真实路径。
 services:
   shadowing:
     image: ghcr.io/ysp0012/shadowing:latest
@@ -12,13 +11,16 @@ services:
       - TZ=Asia/Shanghai
       - CACHE_LIMIT_GB=50       # mkv 转换缓存的上限
       - SCAN_INTERVAL_MIN=30    # 每隔多少分钟自动扫描新视频
+      # 可选：第一次启动时直接创建管理员；不填则第一次打开网页时创建
+      # - ADMIN_NAME=Alex
+      # - ADMIN_PASSWORD=换成你的密码
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 60s
       timeout: 5s
       retries: 3
     volumes:
-      - ./data:/data                          # 网站自己的数据库和缓存（可写）
-      # 每一行是一个"视频库"，在网站里显示为一个分类；:ro 表示只读，不会改动原文件
-      - /vol1/1000/视频/美剧:/media/美剧:ro
-      - /vol1/1000/视频/演讲:/media/演讲:ro
+      - ./data:/data            # 网站自己的数据库和缓存（可写）
+      # 把 NAS 存储空间只读挂进来，之后在网页「我的 → 视频库管理」里选哪些文件夹是视频库。
+      # :ro 表示只读，网站不会改动任何文件。有多个存储空间就多加几行（/vol2:/nas/vol2:ro）。
+      - /vol1:/nas/vol1:ro

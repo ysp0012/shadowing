@@ -73,5 +73,10 @@ CREATE TABLE IF NOT EXISTS words (
   created_at INTEGER NOT NULL,
   UNIQUE (user_id, word)
 );
+CREATE TABLE IF NOT EXISTS libraries (
+  name TEXT PRIMARY KEY,
+  path TEXT NOT NULL,          -- absolute path inside the container, under NAS_DIR or MEDIA_DIR
+  created_at INTEGER NOT NULL
+);
 PRAGMA foreign_keys = ON;
 `);

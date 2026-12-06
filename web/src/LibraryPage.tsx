@@ -82,7 +82,9 @@ export function LibraryPage({ library, dir = '' }: { library?: string; dir?: str
             ))}
           </div>
         ) : (
-          <p className="empty">还没有视频库。请在 docker-compose 里把 NAS 上的视频文件夹挂载到 /media 下的子目录，然后点"刷新视频库"。</p>
+          <p className="empty">{me.isAdmin
+            ? <>还没有视频库。到 <a onClick={() => go('me/libraries')}>我的 → 视频库管理</a> 里选择 NAS 上放视频的文件夹。</>
+            : '还没有可以看的视频库，请让管理员添加。'}</p>
         )
       )}
 
